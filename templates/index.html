@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JobMatch AI — Hybrid ML Resume Matcher</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="logo">JM</span>
+      <span>JobMatch <b>AI</b></span>
+    </div>
+    <div class="header-right">
+      <span id="mlStatusPill" class="status-pill">
+        <span class="dot"></span>
+        <span>Checking ML API…</span>
+      </span>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="eyebrow">DJANGO + FLASK ML MICROSERVICE</div>
+      <h1>Match your resume<br><span>with precision.</span></h1>
+      <p>Upload a PDF/DOCX resume or paste your skills. Our hybrid NLP engine combines corpus TF-IDF, semantic LSA similarity, and skill-gap analysis to rank roles and pinpoint missing skills.</p>
+    </section>
+
+    <section class="panel">
+      <div class="mode-tabs" role="tablist">
+        <button type="button" class="tab-btn active" data-mode="all">Match All Seeded Roles</button>
+        <button type="button" class="tab-btn" data-mode="custom">Match Custom Job Description</button>
+      </div>
+
+      <div id="uploadZone" class="upload-zone" tabindex="0">
+        <div class="upload-meta">
+          <strong id="uploadTitle">Upload Resume (PDF, DOCX, or TXT)</strong>
+          <span id="uploadSub">Drag & drop or click to select a file (max 5 MB)</span>
+        </div>
+        <input id="resumeFile" type="file" accept=".pdf,.docx,.txt" hidden>
+        <button type="button" id="clearFileBtn" class="file-clear" hidden>Remove</button>
+      </div>
+
+      <label for="resume">Resume text or skills summary</label>
+      <textarea id="resume" placeholder="Example: Python, Django, Flask, REST APIs, scikit-learn, pandas, PostgreSQL, HTML, CSS, Git, Docker. Built a full-stack web app with ML inference microservice..."></textarea>
+
+      <div id="customJdBox" class="custom-jd-box" hidden>
+        <label for="customTitle">Target Role Title</label>
+        <input id="customTitle" type="text" placeholder="e.g., Python & ML Development Intern — Diffzene">
+        <label for="customJd">Paste Target Job Description</label>
+        <textarea id="customJd" placeholder="Paste the full job description here to calculate your exact match score and skill gaps..."></textarea>
+      </div>
+
+      <div class="hint">Tip: You can upload a resume file, paste text, or combine both for the most accurate analysis.</div>
+
+      <div class="actions">
+        <button id="matchButton" class="primary">Analyze &amp; Match →</button>
+        <button id="historyToggle" type="button" class="secondary">Recent History</button>
+      </div>
+      <div id="error" class="error"></div>
+    </section>
+
+    <section id="resultsSection" hidden>
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">HYBRID ML BREAKDOWN</div>
+          <h2>Match Analysis</h2>
+        </div>
+        <div id="metaBadges" class="meta-badges"></div>
+      </div>
+      <div id="results"></div>
+    </section>
+
+    <section id="historySection" hidden>
+      <div class="section-head">
+        <div>
+          <div class="eyebrow">PERSISTED EVALUATIONS</div>
+          <h2>Recent Match History</h2>
+        </div>
+      </div>
+      <div id="historyList"></div>
+    </section>
+
+    <footer>
+      JobMatch AI · Django REST Backend + Flask Hybrid NLP Microservice (TF-IDF + LSA Semantic + Skill Taxonomy). Scores are analytical indicators, not hiring decisions.
+    </footer>
+  </main>
+
+  <script>
+    let mode = 'all';
+    let selectedFile = null;
+
+    const tabButtons = document.querySelectorAll('.tab-btn');
+    const customJdBox = document.getElementById('customJdBox');
+    const uploadZone = document.getElementById('uploadZone');
+    const fileInput = document.getElementById('resumeFile');
+    const uploadTitle = document.getElementById('uploadTitle');
+    const uploadSub = document.getElementById('uploadSub');
+    const clearFileBtn = document.getElementById('clearFileBtn');
+    const matchButton = document.getElementById('matchButton');
+    const historyToggle = document.getElementById('historyToggle');
+    const historySection = document.getElementById('historySection');
+    const errorEl = document.getElementById('error');
+
+    async function checkHealth() {
+      const pill = document.getElementById('mlStatusPill');
+      try {
+        const res = await fetch('/api/health/');
+        const data = await res.json();
+        const connected = data.ml_service && data.ml_service.connected;
+        pill.className = 'status-pill ' + (connected ? 'live' : 'fallback');
+        pill.innerHTML = `<span class="dot"></span><span>${connected ? 'Flask ML API: Connected' : 'ML Engine: Local Fallback'}</span>`;
+      } catch {
+        pill.innerHTML = '<span class="dot"></span><span>Backend Offline</span>';
+      }
+    }
+    checkHealth();
+
+    tabButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        tabButtons.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        mode = btn.dataset.mode;
+        customJdBox.hidden = mode !== 'custom';
+      });
+    });
+
+    function setFile(file) {
+      selectedFile = file;
+      if (file) {
+        uploadTitle.textContent = file.name;
+        uploadSub.textContent = `${(file.size / 1024).toFixed(1)} KB · Ready to parse`;
+        clearFileBtn.hidden = false;
+      } else {
+        fileInput.value = '';
+        uploadTitle.textContent = 'Upload Resume (PDF, DOCX, or TXT)';
+        uploadSub.textContent = 'Drag & drop or click to select a file (max 5 MB)';
+        clearFileBtn.hidden = true;
+      }
+    }
+
+    uploadZone.addEventListener('click', (e) => {
+      if (e.target !== clearFileBtn) fileInput.click();
+    });
+    fileInput.addEventListener('change', () => setFile(fileInput.files[0] || null));
+    clearFileBtn.addEventListener('click', (e) => { e.stopPropagation(); setFile(null); });
+
+    uploadZone.addEventListener('dragover', (e) => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+    uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+    uploadZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      uploadZone.classList.remove('dragover');
+      if (e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]);
+    });
+
+    matchButton.addEventListener('click', async () => {
+      const resumeText = document.getElementById('resume').value.trim();
+      const customJd = document.getElementById('customJd').value.trim();
+      const customTitle = document.getElementById('customTitle').value.trim() || 'Custom Target Role';
+      errorEl.textContent = '';
+
+      if (!selectedFile && resumeText.length < 10) {
+        errorEl.textContent = 'Upload a resume file or enter at least 10 characters of resume text.';
+        return;
+      }
+      if (mode === 'custom' && customJd.length < 15) {
+        errorEl.textContent = 'Please paste a job description (at least 15 characters).';
+        return;
+      }
+
+      matchButton.disabled = true;
+      matchButton.textContent = 'Analyzing…';
+
+      try {
+        let response;
+        if (selectedFile) {
+          const form = new FormData();
+          form.append('resume_file', selectedFile);
+          if (resumeText) form.append('resume_text', resumeText);
+          if (mode === 'custom') {
+            form.append('custom_jd', customJd);
+            form.append('custom_title', customTitle);
+          }
+          response = await fetch('/api/match/', { method: 'POST', body: form });
+        } else {
+          const payload = { resume_text: resumeText };
+          if (mode === 'custom') {
+            payload.custom_jd = customJd;
+            payload.custom_title = customTitle;
+          }
+          response = await fetch('/api/match/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+        }
+
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Match request failed.');
+
+        renderResults(data);
+      } catch (err) {
+        errorEl.textContent = err.message || 'Something went wrong. Please try again.';
+      } finally {
+        matchButton.disabled = false;
+        matchButton.textContent = 'Analyze & Match →';
+      }
+    });
+
+    function renderResults(data) {
+      const results = data.results || [];
+      document.getElementById('resultsSection').hidden = false;
+
+      const sourceLabel = data.engine_source === 'flask_microservice' ? 'Flask ML API' : 'Local Fallback';
+      document.getElementById('metaBadges').innerHTML = `
+        <span class="meta-badge">${results.length} role${results.length === 1 ? '' : 's'} scored</span>
+        <span class="meta-badge">${escapeHtml(sourceLabel)}</span>
+        <span class="meta-badge">${data.inference_ms} ms${data.cached ? ' (cached)' : ''}</span>
+      `;
+
+      document.getElementById('results').innerHTML = results.map(item => `
+        <article class="job-card">
+          <div class="job-top">
+            <div>
+              <h3>${escapeHtml(item.job.title)}</h3>
+              <div class="company">${escapeHtml(item.job.company)} · ${escapeHtml(item.job.location)}${item.job.job_type ? ' · ' + escapeHtml(item.job.job_type) : ''}</div>
+            </div>
+            <div class="score">
+              <strong>${item.score}%</strong>
+              <small>hybrid match</small>
+            </div>
+          </div>
+
+          <div class="score-track"><div style="width:${Math.max(0, Math.min(100, item.score))}%"></div></div>
+
+          <div class="sub-metrics">
+            <span class="metric-pill"><span>TF-IDF:</span>${item.tfidf_score}%</span>
+            <span class="metric-pill"><span>Semantic:</span>${item.semantic_score}%</span>
+            <span class="metric-pill"><span>Skills:</span>${item.skill_score}%</span>
+          </div>
+
+          ${item.recommendation ? `<div class="tip-box">${escapeHtml(item.recommendation)}</div>` : ''}
+
+          <div class="skills">
+            <div>
+              <label>Matched Skills (${item.matched_skills.length})</label>
+              <div class="chips">
+                ${item.matched_skills.length
+                  ? item.matched_skills.map(s => `<span class="chip good">${escapeHtml(s)}</span>`).join('')
+                  : '<span class="muted">No direct skill overlaps</span>'}
+              </div>
+            </div>
+            <div>
+              <label>Missing / Priority Skills (${item.missing_skills.length})</label>
+              <div class="chips">
+                ${item.missing_skills.length
+                  ? item.missing_skills.map(s => `<span class="chip missing">${escapeHtml(s)}</span>`).join('')
+                  : '<span class="muted">All detected role skills covered</span>'}
+              </div>
+            </div>
+          </div>
+
+          <details>
+            <summary>View job description</summary>
+            <p>${escapeHtml(item.job.description)}</p>
+          </details>
+        </article>
+      `).join('');
+    }
+
+    historyToggle.addEventListener('click', async () => {
+      historySection.hidden = !historySection.hidden;
+      if (!historySection.hidden) {
+        const res = await fetch('/api/history/');
+        const items = await res.json();
+        document.getElementById('historyList').innerHTML = items.length
+          ? items.slice(0, 12).map(h => {
+              const title = h.job ? `${h.job.title} (${h.job.company})` : (h.custom_job_title || 'Custom JD');
+              return `
+                <div class="history-item">
+                  <div>
+                    <strong>${escapeHtml(title)}</strong>
+                    <div class="muted">${h.resume_filename ? escapeHtml(h.resume_filename) + ' · ' : ''}${escapeHtml(h.engine_source)} · ${h.inference_ms} ms</div>
+                  </div>
+                  <strong style="color:var(--blue);font-size:16px;">${h.score}%</strong>
+                </div>`;
+            }).join('')
+          : '<div class="muted">No match evaluations logged yet.</div>';
+      }
+    });
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
+  </script>
+</body>
+</html>
