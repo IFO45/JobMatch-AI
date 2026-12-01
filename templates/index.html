@@ -295,6 +295,29 @@
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
       }[ch]));
     }
+    async function checkHealth(attempt = 1) {
+  const pill = document.getElementById('mlStatusPill');
+  try {
+    const res = await fetch('/api/health/');
+    const data = await res.json();
+    const connected = data.ml_service && data.ml_service.connected;
+    if (connected) {
+      pill.className = 'status-pill live';
+      pill.innerHTML = '<span class="dot"></span><span>Flask ML API: Connected</span>';
+      return;
+    }
+    if (attempt <= 5) {
+      pill.className = 'status-pill fallback';
+      pill.innerHTML = '<span class="dot"></span><span>Waking Flask ML API…</span>';
+      setTimeout(() => checkHealth(attempt + 1), 8000);
+      return;
+    }
+    pill.className = 'status-pill fallback';
+    pill.innerHTML = '<span class="dot"></span><span>ML Engine: Local Fallback</span>';
+  } catch {
+    pill.innerHTML = '<span class="dot"></span><span>Backend Offline</span>';
+  }
+}
   </script>
 </body>
 </html>
