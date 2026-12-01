@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <header>
+  <div class="topbar">
     <div class="brand">
       <span class="logo">JM</span>
       <span>JobMatch <b>AI</b></span>
@@ -18,21 +18,24 @@
         <span>Checking ML API…</span>
       </span>
     </div>
+  </div>
+
+  <header class="hero">
+    <span class="eyebrow">DJANGO + FLASK ML MICROSERVICE / VOL. 01</span>
+    <h1>JobMatch AI<span>✳</span></h1>
+    <p class="hero-lead">Match your resume with precision.</p>
+    <p class="hero-sub">Upload a PDF/DOCX resume or paste your skills. Our hybrid NLP engine combines corpus TF-IDF, semantic LSA similarity, and skill-gap analysis to rank roles and pinpoint missing skills.</p>
   </header>
 
+  <nav class="mode-nav" aria-label="Matching mode">
+    <div class="mode-tabs" role="tablist">
+      <button type="button" class="tab-btn active" data-mode="all">Match All Seeded Roles</button>
+      <button type="button" class="tab-btn" data-mode="custom">Match Custom Job Description</button>
+    </div>
+  </nav>
+
   <main>
-    <section class="hero">
-      <div class="eyebrow">DJANGO + FLASK ML MICROSERVICE</div>
-      <h1>Match your resume<br><span>with precision.</span></h1>
-      <p>Upload a PDF/DOCX resume or paste your skills. Our hybrid NLP engine combines corpus TF-IDF, semantic LSA similarity, and skill-gap analysis to rank roles and pinpoint missing skills.</p>
-    </section>
-
     <section class="panel">
-      <div class="mode-tabs" role="tablist">
-        <button type="button" class="tab-btn active" data-mode="all">Match All Seeded Roles</button>
-        <button type="button" class="tab-btn" data-mode="custom">Match Custom Job Description</button>
-      </div>
-
       <div id="uploadZone" class="upload-zone" tabindex="0">
         <div class="upload-meta">
           <strong id="uploadTitle">Upload Resume (PDF, DOCX, or TXT)</strong>
@@ -55,7 +58,7 @@
       <div class="hint">Tip: You can upload a resume file, paste text, or combine both for the most accurate analysis.</div>
 
       <div class="actions">
-        <button id="matchButton" class="primary">Analyze &amp; Match →</button>
+        <button id="matchButton" class="primary">Analyze & Match ↗</button>
         <button id="historyToggle" type="button" class="secondary">Recent History</button>
       </div>
       <div id="error" class="error"></div>
@@ -64,7 +67,7 @@
     <section id="resultsSection" hidden>
       <div class="section-head">
         <div>
-          <div class="eyebrow">HYBRID ML BREAKDOWN</div>
+          <span class="eyebrow">HYBRID ML BREAKDOWN</span>
           <h2>Match Analysis</h2>
         </div>
         <div id="metaBadges" class="meta-badges"></div>
@@ -75,17 +78,18 @@
     <section id="historySection" hidden>
       <div class="section-head">
         <div>
-          <div class="eyebrow">PERSISTED EVALUATIONS</div>
+          <span class="eyebrow">PERSISTED EVALUATIONS</span>
           <h2>Recent Match History</h2>
         </div>
       </div>
       <div id="historyList"></div>
     </section>
-
-    <footer>
-      JobMatch AI · Django REST Backend + Flask Hybrid NLP Microservice (TF-IDF + LSA Semantic + Skill Taxonomy). Scores are analytical indicators, not hiring decisions.
-    </footer>
   </main>
+
+  <footer>
+    <h2>Precision meets adaptability.</h2>
+    <p>JobMatch AI · Django REST Backend + Flask Hybrid NLP Microservice (TF-IDF + LSA Semantic + Skill Taxonomy). Scores are analytical indicators, not hiring decisions.</p>
+  </footer>
 
   <script>
     let mode = 'all';
@@ -103,14 +107,25 @@
     const historySection = document.getElementById('historySection');
     const errorEl = document.getElementById('error');
 
-    async function checkHealth() {
+    async function checkHealth(attempt = 1) {
       const pill = document.getElementById('mlStatusPill');
       try {
         const res = await fetch('/api/health/');
         const data = await res.json();
         const connected = data.ml_service && data.ml_service.connected;
-        pill.className = 'status-pill ' + (connected ? 'live' : 'fallback');
-        pill.innerHTML = `<span class="dot"></span><span>${connected ? 'Flask ML API: Connected' : 'ML Engine: Local Fallback'}</span>`;
+        if (connected) {
+          pill.className = 'status-pill live';
+          pill.innerHTML = '<span class="dot"></span><span>Flask ML API: Connected</span>';
+          return;
+        }
+        if (attempt <= 5) {
+          pill.className = 'status-pill fallback';
+          pill.innerHTML = '<span class="dot"></span><span>Waking Flask ML API…</span>';
+          setTimeout(() => checkHealth(attempt + 1), 8000);
+          return;
+        }
+        pill.className = 'status-pill fallback';
+        pill.innerHTML = '<span class="dot"></span><span>ML Engine: Local Fallback</span>';
       } catch {
         pill.innerHTML = '<span class="dot"></span><span>Backend Offline</span>';
       }
@@ -204,7 +219,7 @@
         errorEl.textContent = err.message || 'Something went wrong. Please try again.';
       } finally {
         matchButton.disabled = false;
-        matchButton.textContent = 'Analyze & Match →';
+        matchButton.textContent = 'Analyze & Match ↗';
       }
     });
 
@@ -283,7 +298,7 @@
                     <strong>${escapeHtml(title)}</strong>
                     <div class="muted">${h.resume_filename ? escapeHtml(h.resume_filename) + ' · ' : ''}${escapeHtml(h.engine_source)} · ${h.inference_ms} ms</div>
                   </div>
-                  <strong style="color:var(--blue);font-size:16px;">${h.score}%</strong>
+                  <strong class="history-score">${h.score}%</strong>
                 </div>`;
             }).join('')
           : '<div class="muted">No match evaluations logged yet.</div>';
@@ -291,32 +306,13 @@
     });
 
     function escapeHtml(value) {
-      return String(value).replace(/[&<>"']/g, ch => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-      }[ch]));
-    }
-    async function checkHealth(attempt = 1) {
-  const pill = document.getElementById('mlStatusPill');
-  try {
-    const res = await fetch('/api/health/');
-    const data = await res.json();
-    const connected = data.ml_service && data.ml_service.connected;
-    if (connected) {
-      pill.className = 'status-pill live';
-      pill.innerHTML = '<span class="dot"></span><span>Flask ML API: Connected</span>';
-      return;
-    }
-    if (attempt <= 5) {
-      pill.className = 'status-pill fallback';
-      pill.innerHTML = '<span class="dot"></span><span>Waking Flask ML API…</span>';
-      setTimeout(() => checkHealth(attempt + 1), 8000);
-      return;
-    }
-    pill.className = 'status-pill fallback';
-    pill.innerHTML = '<span class="dot"></span><span>ML Engine: Local Fallback</span>';
-  } catch {
-    pill.innerHTML = '<span class="dot"></span><span>Backend Offline</span>';
-  }
+  return String(value).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[ch]));
 }
   </script>
 </body>
