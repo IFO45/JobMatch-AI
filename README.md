@@ -71,3 +71,17 @@ curl -X POST http://127.0.0.1:8000/api/match/ \
 ```powershell
 pytest -v
 ```
+## Benchmarks
+
+Measured via `benchmark_jobmatch.py` scoring 8 roles per request against the Flask ML microservice:
+
+| Metric | Local Flask (`40 runs`) | Live Render Free Tier (`20 runs`) |
+| :--- | :---: | :---: |
+| Server Inference p50 (Cold → Warm) | 15.71 ms → 0.11 ms | 215.80 ms → 0.08 ms |
+| Server Inference p95 (Cold → Warm) | 19.50 ms → 0.17 ms | 315.80 ms → 10.60 ms |
+| End-to-End HTTP p50 (Cold → Warm) | 31.25 ms → 15.04 ms | 531.13 ms → 363.21 ms |
+| End-to-End HTTP p95 (Cold → Warm) | 46.53 ms → 28.92 ms | 754.56 ms → 433.55 ms |
+| Warm Cache Hit Rate | 100.0% | 95.0%* |
+| Top-1 Ranking Accuracy (12 labeled resumes) | 100.0% (MRR: 1.0) | 100.0% (MRR: 1.0) |
+
+*\*Render runs 2 Gunicorn workers with per-process LRU caches, resulting in 1 cold miss when traffic first hits the second worker. Moving cache state to Redis is the planned next step for multi-worker horizontal scaling.*
